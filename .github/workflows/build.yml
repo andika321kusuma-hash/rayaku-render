@@ -1,0 +1,14 @@
+name: Build Rayaku
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: cl /nologo /O2 /fp:fast /std:c++17 /EHsc /MT src\renderer.cpp /Fe:plugin\rayaku\rayaku.exe
+      - run: cd plugin && 7z a -tzip ..\rayaku.rbz rayaku.rb rayaku
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rayaku-plugin
+          path: rayaku.rbz
