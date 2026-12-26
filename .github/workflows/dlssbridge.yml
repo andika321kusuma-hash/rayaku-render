@@ -55,7 +55,6 @@ jobs:
           mkdir out
           cl /nologo /O2 /EHsc /MD /LD /utf-8 /Idlss\include bridge.cpp /Fe:out\dlss_bridge.dll dlss\lib\Windows_x86_64\x64\nvsdk_ngx_d.lib d3d12.lib dxgi.lib user32.lib advapi32.lib shell32.lib ole32.lib
           copy dlss\lib\Windows_x86_64\rel\nvngx_dlss.dll out\
-          del out\*.lib out\*.exp
       - uses: actions/upload-artifact@v4
         with:
           name: DLSSBridge
