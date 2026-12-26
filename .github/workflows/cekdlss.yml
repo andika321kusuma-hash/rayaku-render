@@ -1,0 +1,61 @@
+name: Cek DLSS
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: NVIDIA/DLSS
+          ref: v310.9.16
+          path: dlss
+          lfs: true
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Tulis kode
+        shell: pwsh
+        run: |
+          @'
+          #include <windows.h>
+          #include <d3d12.h>
+          #include <dxgi1_4.h>
+          #include <cstdio>
+          #include "nvsdk_ngx.h"
+          #include "nvsdk_ngx_defs.h"
+          int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+            char msg[1024] = "";
+            IDXGIFactory4* factory = nullptr; CreateDXGIFactory1(IID_PPV_ARGS(&factory));
+            IDXGIAdapter1* adapter = nullptr; DXGI_ADAPTER_DESC1 desc = {};
+            for (UINT i = 0; factory && factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; i++) {
+              adapter->GetDesc1(&desc);
+              if (desc.VendorId == 0x10DE) break;
+              adapter->Release(); adapter = nullptr;
+            }
+            ID3D12Device* device = nullptr;
+            if (!adapter || FAILED(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device)))) {
+              MessageBoxA(0, "GPU NVIDIA dengan DirectX 12 tidak ditemukan.", "Cek DLSS", 0); return 1; }
+            NVSDK_NGX_Result r = NVSDK_NGX_D3D12_Init_with_ProjectID("a1f4c2d8-6b3e-4f7a-9c15-2e8d7b40a913",
+                NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", L".", device);
+            NVSDK_NGX_Parameter* params = nullptr; int available = 0, needDriver = 0, init = 0;
+            NVSDK_NGX_Result r2 = NVSDK_NGX_Result_Fail;
+            if (NVSDK_NGX_SUCCEED(r)) r2 = NVSDK_NGX_D3D12_GetCapabilityParameters(&params);
+            if (NVSDK_NGX_SUCCEED(r2) && params) {
+              params->Get(NVSDK_NGX_Parameter_SuperSampling_Available, &available);
+              params->Get(NVSDK_NGX_Parameter_SuperSampling_NeedsUpdatedDriver, &needDriver);
+              params->Get(NVSDK_NGX_Parameter_SuperSampling_FeatureInitResult, &init);
+            }
+            std::snprintf(msg, sizeof msg, "GPU: %ls\nDLSS tersedia: %s\nPerlu update driver: %s\nInit: 0x%08X\nParameter: 0x%08X\nFeature: 0x%08X",
+                desc.Description, available ? "YA" : "TIDAK", needDriver ? "YA" : "tidak", (unsigned)r, (unsigned)r2, (unsigned)init);
+            MessageBoxA(0, msg, "Cek DLSS", 0);
+            if (NVSDK_NGX_SUCCEED(r)) NVSDK_NGX_D3D12_Shutdown1(device);
+            return 0;
+          }
+          '@ | Set-Content -Encoding utf8 main.cpp
+      - name: Kompilasi
+        run: |
+          mkdir out
+          cl /nologo /O2 /EHsc /MD /utf-8 /Idlss\include main.cpp /Fe:out\CekDLSS.exe dlss\lib\Windows_x86_64\x64\nvsdk_ngx_d.lib d3d12.lib dxgi.lib user32.lib advapi32.lib shell32.lib ole32.lib /link /SUBSYSTEM:WINDOWS
+          copy dlss\lib\Windows_x86_64\rel\nvngx_dlss.dll out\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CekDLSS
+          path: out
